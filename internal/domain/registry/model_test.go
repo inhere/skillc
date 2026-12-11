@@ -1,6 +1,7 @@
 package registry
 
 import (
+	"runtime"
 	"testing"
 
 	"github.com/gookit/goutil/x/assert"
@@ -72,7 +73,12 @@ func TestNormalizeSkillEntryDefaultsInstallEntryAndName(t *testing.T) {
 
 // install_entry 来自远端 registry 目录，会被拼成源目录路径，必须拒绝 ".." 与绝对路径。
 func TestNormalizeSkillEntryRejectsUnsafeInstallEntry(t *testing.T) {
-	for _, entry := range []string{"../outside", "a/../../outside", `..\outside`, `C:\Windows`} {
+	unsafe := []string{"../outside", "a/../../outside", `..\outside`}
+	if runtime.GOOS == "windows" {
+		// 盘符写法只在 Windows 上被当成绝对路径
+		unsafe = append(unsafe, `C:\Windows`)
+	}
+	for _, entry := range unsafe {
 		_, err := NormalizeSkillEntry(SkillEntry{
 			ID:           "hello",
 			Name:         "hello",

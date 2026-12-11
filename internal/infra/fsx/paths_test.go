@@ -3,6 +3,7 @@ package fsx
 import (
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 )
@@ -59,6 +60,7 @@ func TestSafeJoin(t *testing.T) {
 		rel     string
 		wantRel string
 		wantErr bool
+		goos    string
 	}{
 		{name: "segment", rel: "hello-skill", wantRel: "hello-skill"},
 		{name: "nested", rel: "nested/dir/file.md", wantRel: filepath.Join("nested", "dir", "file.md")},
@@ -67,12 +69,17 @@ func TestSafeJoin(t *testing.T) {
 		{name: "dot", rel: ".", wantRel: ""},
 		{name: "parent escape", rel: "../outside", wantErr: true},
 		{name: "nested escape", rel: "a/../../outside", wantErr: true},
-		{name: "windows escape", rel: `..\outside`, wantErr: true},
-		{name: "windows volume", rel: `C:\Windows\system32`, wantErr: true},
+		// 反斜杠在非 Windows 上只是普通字符，但归一化后仍然是 ".." 段
+		{name: "backslash escape", rel: `..\outside`, wantErr: true},
+		// 盘符只在 Windows 上才是绝对路径，Linux 下就是一个带冒号的文件名
+		{name: "windows volume", rel: `C:\Windows\system32`, wantErr: true, goos: "windows"},
 		{name: "empty", rel: "   ", wantErr: true},
 	}
 
 	for _, tt := range cases {
+		if tt.goos != "" && runtime.GOOS != tt.goos {
+			continue
+		}
 		t.Run(tt.name, func(t *testing.T) {
 			got, err := SafeJoin(base, tt.rel)
 			if tt.wantErr {
@@ -105,7 +112,12 @@ func TestValidateRelPath(t *testing.T) {
 			t.Fatalf("ValidateRelPath(%q) unexpected error: %v", ok, err)
 		}
 	}
-	for _, bad := range []string{"", "  ", "..", "../x", "a/../../b", `C:\x`, `..\x`} {
+	bad := []string{"", "  ", "..", "../x", "a/../../b", `..\x`}
+	if runtime.GOOS == "windows" {
+		// 盘符写法只在 Windows 上被当成绝对路径
+		bad = append(bad, `C:\x`)
+	}
+	for _, bad := range bad {
 		if err := ValidateRelPath(bad); err == nil {
 			t.Fatalf("ValidateRelPath(%q) = nil, want an error", bad)
 		}

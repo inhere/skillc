@@ -1,6 +1,6 @@
 module github.com/inhere/skillc
 
-go 1.25.0
+go 1.26.0
 
 require (
 	github.com/gookit/cliui v0.5.6
@@ -8,7 +8,7 @@ require (
 	github.com/gookit/gcli/v3 v3.8.7
 	github.com/gookit/goutil v0.10.0
 	github.com/gookit/slog v0.7.3
-	golang.org/x/term v0.45.0
+	golang.org/x/term v0.49.0
 )
 
 require (
@@ -20,7 +20,7 @@ require (
 	github.com/gookit/gsr v0.1.1 // indirect
 	github.com/valyala/bytebufferpool v1.0.0 // indirect
 	github.com/xo/terminfo v1.3.1 // indirect
-	golang.org/x/sync v0.22.0 // indirect
-	golang.org/x/sys v0.47.0 // indirect
-	golang.org/x/text v0.41.0 // indirect
+	golang.org/x/sync v0.25.0 // indirect
+	golang.org/x/sys v0.51.0 // indirect
+	golang.org/x/text v0.45.0 // indirect
 )

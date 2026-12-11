@@ -13,6 +13,7 @@ import (
 
 	"github.com/gookit/goutil/x/ccolor"
 	"github.com/inhere/skillc/internal/domain/skill"
+	"github.com/inhere/skillc/internal/infra/fsx"
 )
 
 // FileEntry represents a row in the sidebar file list.
@@ -136,19 +137,20 @@ func checkQueryFilePath(skillDir, relPath string) (string, error) {
 		return "", err
 	}
 
-	candidate := filepath.Clean(filepath.Join(rootEval, filepath.FromSlash(relPath)))
-	candidateAbs, err := filepath.Abs(candidate)
+	// 统一走 fsx.SafeJoin：Clean("/"+p) 归一化 + 拒绝绝对路径与 ".." 段
+	candidate, err := fsx.SafeJoin(rootEval, relPath)
 	if err != nil {
 		return "", err
 	}
-	abs, err := filepath.EvalSymlinks(candidateAbs)
+	abs, err := filepath.EvalSymlinks(candidate)
 	if err != nil {
 		return "", err
 	}
 
+	// 纵深防御：符号链接解析后仍须落在 skillDir 之内
 	relToRoot, err := filepath.Rel(rootEval, abs)
 	if err != nil || relToRoot == ".." || strings.HasPrefix(relToRoot, ".."+string(os.PathSeparator)) {
-		return "", err
+		return "", fmt.Errorf("path escapes skill dir: %s", relPath)
 	}
 	return abs, nil
 }

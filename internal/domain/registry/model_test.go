@@ -69,3 +69,25 @@ func TestNormalizeSkillEntryDefaultsInstallEntryAndName(t *testing.T) {
 	assert.Eq(t, ".", entry.InstallEntry)
 	assert.Eq(t, "skills-sh", entry.RegistryID)
 }
+
+// install_entry 来自远端 registry 目录，会被拼成源目录路径，必须拒绝 ".." 与绝对路径。
+func TestNormalizeSkillEntryRejectsUnsafeInstallEntry(t *testing.T) {
+	for _, entry := range []string{"../outside", "a/../../outside", `..\outside`, `C:\Windows`} {
+		_, err := NormalizeSkillEntry(SkillEntry{
+			ID:           "hello",
+			Name:         "hello",
+			SourceURL:    "https://example.com/repo.git",
+			InstallEntry: entry,
+		}, "official")
+		assert.Err(t, err)
+	}
+
+	got, err := NormalizeSkillEntry(SkillEntry{
+		ID:           "hello",
+		Name:         "hello",
+		SourceURL:    "https://example.com/repo.git",
+		InstallEntry: "skills/hello",
+	}, "official")
+	assert.NoErr(t, err)
+	assert.Eq(t, "skills/hello", got.InstallEntry)
+}

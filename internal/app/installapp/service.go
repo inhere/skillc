@@ -292,12 +292,19 @@ func (s *Service) installInto(item skill.Skill, agentName string, scope agent.Sc
 		return RuntimeRecord{}, fmt.Errorf("skill already installed from another source: %s (%s)", item.ID, conflict.SourceQualifiedName)
 	}
 
-	targetPath := installTargetPath(item, targetRoot)
+	targetPath, err := installTargetPath(item, targetRoot)
+	if err != nil {
+		return RuntimeRecord{}, err
+	}
 	backupPath, err := s.guardOverwrite(findInstalledRecord(records, record), scopeKey, targetPath)
 	if err != nil {
 		return RuntimeRecord{}, err
 	}
-	if err := s.installer.Install(filepath.Join(item.Path, item.InstallEntry), targetPath); err != nil {
+	sourceDir, err := skillSourceDir(item)
+	if err != nil {
+		return RuntimeRecord{}, err
+	}
+	if err := s.installer.Install(sourceDir, targetPath); err != nil {
 		return RuntimeRecord{}, err
 	}
 	if err := s.stampDeployed(&record, targetPath); err != nil {
@@ -336,7 +343,11 @@ func (s *Service) ReinstallAtPath(item skill.Skill, agentName string, scope agen
 	if err != nil {
 		return RuntimeRecord{}, err
 	}
-	if err := s.installer.Install(filepath.Join(item.Path, item.InstallEntry), targetPath); err != nil {
+	sourceDir, err := skillSourceDir(item)
+	if err != nil {
+		return RuntimeRecord{}, err
+	}
+	if err := s.installer.Install(sourceDir, targetPath); err != nil {
 		return RuntimeRecord{}, err
 	}
 
@@ -600,27 +611,29 @@ func (s *Service) restoreSourcePath(record lockpkg.Record, sourcePaths map[strin
 		if item, handled, err := s.restoreResolver(record); err != nil {
 			return "", err
 		} else if handled {
-			return filepath.Join(item.Path, item.InstallEntry), nil
+			return skillSourceDir(item)
 		}
 	}
 	// 优先按索引里的 skill 目录恢复：sourcePaths 存的是 source 根目录，
 	// 直接使用根目录会把整个 source 复制进单个安装目录。
 	for _, item := range indexed {
 		if item.Path != "" && installpkg.SameIdentity(record, item) {
-			return filepath.Join(item.Path, item.InstallEntry), nil
+			return skillSourceDir(item)
 		}
 	}
 	sourceRoot, ok := sourcePaths[record.SourceID]
 	if !ok {
 		return "", fmt.Errorf("source path not found for %s", record.SourceID)
 	}
-	if record.InstallEntry == "" || record.InstallEntry == "." {
+	entry := strings.TrimSpace(record.InstallEntry)
+	if entry == "" || entry == "." {
 		// 索引不可用时按 skill id 再定位一层，避免把 source 根目录当成 skill 目录
-		if nested := filepath.Join(sourceRoot, record.SkillID); isDir(nested) {
+		if nested, err := fsx.SafeJoin(sourceRoot, record.SkillID); err == nil && isDir(nested) {
 			return nested, nil
 		}
+		return sourceRoot, nil
 	}
-	return filepath.Join(sourceRoot, record.InstallEntry), nil
+	return fsx.SafeJoin(sourceRoot, entry)
 }
 
 // indexedSkills 读取索引中的 skill 列表，用于 restore 精确定位 skill 目录。
@@ -762,8 +775,18 @@ func sameInstallIdentity(current lockpkg.Record, next lockpkg.Record) bool {
 	return installpkg.SameIdentity(current, skill.Skill{ID: next.SkillID, SourceID: next.SourceID, SourceQualifiedName: next.SourceQualifiedName, QualifiedName: next.QualifiedName})
 }
 
-func installTargetPath(item skill.Skill, targetRoot string) string {
-	return filepath.Join(targetRoot, item.ID)
+func installTargetPath(item skill.Skill, targetRoot string) (string, error) {
+	return fsx.SafeJoin(targetRoot, item.ID)
+}
+
+// skillSourceDir 计算 skill 在来源仓库/缓存里的内容目录。
+// install_entry 来自第三方 SKILL.md 的前 matter，必须当作相对路径校验，不能直接拼进文件系统。
+func skillSourceDir(item skill.Skill) (string, error) {
+	entry := strings.TrimSpace(item.InstallEntry)
+	if entry == "" || entry == "." {
+		return item.Path, nil
+	}
+	return fsx.SafeJoin(item.Path, entry)
 }
 
 // MergeAtPath 按文件三方合并源内容到目标目录。
@@ -785,7 +808,10 @@ func (s *Service) MergeAtPath(item skill.Skill, agentName string, scope agent.Sc
 
 	records := append([]lockpkg.Record(nil), locks[scopeKey]...)
 	previous := findInstalledRecord(records, newLockRecord(item, agentName, "", s.now()))
-	sourceDir := filepath.Join(item.Path, item.InstallEntry)
+	sourceDir, err := skillSourceDir(item)
+	if err != nil {
+		return RuntimeRecord{}, MergeResult{}, err
+	}
 
 	if len(previous.InstalledFiles) == 0 {
 		// 缺少文件清单：退回整体覆盖（必要时先备份）
@@ -869,7 +895,11 @@ func applyMerge(plan []installpkg.MergeItem, sourceDir string, targetDir string,
 				return err
 			}
 		case installpkg.MergeRemove:
-			if err := os.Remove(filepath.Join(targetDir, filepath.FromSlash(item.Path))); err != nil && !os.IsNotExist(err) {
+			target, err := fsx.SafeJoin(targetDir, item.Path)
+			if err != nil {
+				return err
+			}
+			if err := os.Remove(target); err != nil && !os.IsNotExist(err) {
 				return err
 			}
 		case installpkg.MergeConflict:
@@ -890,8 +920,14 @@ func applyMerge(plan []installpkg.MergeItem, sourceDir string, targetDir string,
 
 // copyMergeFile 把 sourceDir 下的文件复制到 targetDir 下的目标路径。
 func copyMergeFile(sourceDir string, targetDir string, sourceRel string, targetRel string) error {
-	sourcePath := filepath.Join(sourceDir, filepath.FromSlash(sourceRel))
-	targetPath := filepath.Join(targetDir, filepath.FromSlash(targetRel))
+	sourcePath, err := fsx.SafeJoin(sourceDir, sourceRel)
+	if err != nil {
+		return err
+	}
+	targetPath, err := fsx.SafeJoin(targetDir, targetRel)
+	if err != nil {
+		return err
+	}
 	return fsx.CopyFile(sourcePath, targetPath)
 }
 

@@ -4,6 +4,8 @@ import (
 	"fmt"
 	"path/filepath"
 	"strings"
+
+	"github.com/inhere/skillc/internal/infra/fsx"
 )
 
 type Type string
@@ -143,6 +145,12 @@ func NormalizeSkillEntry(entry SkillEntry, registryID string) (SkillEntry, error
 	entry.InstallEntry = strings.TrimSpace(entry.InstallEntry)
 	if entry.InstallEntry == "" {
 		entry.InstallEntry = "."
+	}
+	// install_entry 来自远端 registry 目录，会被拼到仓库路径后作为源目录使用
+	if entry.InstallEntry != "." {
+		if err := fsx.ValidateRelPath(entry.InstallEntry); err != nil {
+			return SkillEntry{}, fmt.Errorf("registry skill install_entry: %w", err)
+		}
 	}
 	entry.Checksum = strings.TrimSpace(entry.Checksum)
 	entry.RegistryURL = strings.TrimSpace(entry.RegistryURL)

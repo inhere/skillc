@@ -1,6 +1,7 @@
 package skill
 
 import (
+	"strconv"
 	"testing"
 
 	"github.com/gookit/goutil/x/assert"
@@ -80,4 +81,22 @@ func TestParseSkillMarkdownCarriesChecksumAndSourceResolvedRef(t *testing.T) {
 	assert.NoErr(t, err)
 	assert.NotEmpty(t, got.Checksum)
 	assert.Eq(t, "deadbeefcafebabe", got.SourceResolvedRef)
+}
+
+// skill id 来自第三方 SKILL.md，最终会作为安装目录名，必须拒绝路径穿越。
+func TestParseSkillMarkdownRejectsUnsafeID(t *testing.T) {
+	for _, id := range []string{"../../escape", "a/b", `a\b`, "..", "."} {
+		content := "---\nid: " + strconv.Quote(id) + "\nname: evil\n---\n# evil\n"
+		_, err := ParseSkillMarkdown(content, source.Source{ID: "local-demo", Type: source.TypeLocal, Path: "/skills/evil"})
+		assert.Err(t, err)
+	}
+}
+
+// install_entry 同样是第三方内容，不能通过 ".." 逃出 source 目录。
+func TestParseSkillMarkdownRejectsUnsafeInstallEntry(t *testing.T) {
+	for _, entry := range []string{"../outside", "a/../../outside", `..\outside`} {
+		content := "---\nid: evil\nname: evil\ninstall_entry: " + strconv.Quote(entry) + "\n---\n# evil\n"
+		_, err := ParseSkillMarkdown(content, source.Source{ID: "local-demo", Type: source.TypeLocal, Path: "/skills/evil"})
+		assert.Err(t, err)
+	}
 }

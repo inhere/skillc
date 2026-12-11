@@ -71,7 +71,15 @@ func (g OverwriteGuard) Backup(scopeKey string, skillID string, targetPath strin
 	if g.Now != nil {
 		now = g.Now
 	}
-	root := filepath.Join(g.BackupRoot, ScopeLabel(scopeKey), SanitizeName(skillID))
+	// skill id 可能来自第三方 SKILL.md，备份目录同样走 SafeJoin 归一化
+	scopeDir, err := fsx.SafeJoin(g.BackupRoot, ScopeLabel(scopeKey))
+	if err != nil {
+		return "", err
+	}
+	root, err := fsx.SafeJoin(scopeDir, SanitizeName(skillID))
+	if err != nil {
+		return "", err
+	}
 	dir, err := uniqueDir(root, now().Format("20060102-150405"))
 	if err != nil {
 		return "", err

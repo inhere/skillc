@@ -13,6 +13,8 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+
+	"github.com/inhere/skillc/internal/infra/fsx"
 )
 
 const ArchiveChecksumMissingWarning = "checksum is missing; archive integrity is not verified"
@@ -164,22 +166,13 @@ func extractTarGzBytes(data []byte, targetDir string) error {
 }
 
 func safeArchiveTarget(root string, name string) (string, error) {
-	cleanName := filepath.Clean(filepath.FromSlash(name))
-	if cleanName == "." || filepath.IsAbs(cleanName) || strings.HasPrefix(cleanName, ".."+string(filepath.Separator)) || cleanName == ".." {
+	// 归档条目名完全由归档内容控制（可能是 ../ 逃逸或绝对路径），
+	// 统一交给 fsx.SafeJoin（Clean("/"+p) 归一化 + 显式拒绝）处理。
+	target, err := fsx.SafeJoin(root, name)
+	if err != nil {
 		return "", fmt.Errorf("unsafe archive path: %s", name)
 	}
-	rootAbs, err := filepath.Abs(root)
-	if err != nil {
-		return "", err
-	}
-	targetAbs, err := filepath.Abs(filepath.Join(rootAbs, cleanName))
-	if err != nil {
-		return "", err
-	}
-	if targetAbs != rootAbs && !strings.HasPrefix(targetAbs, rootAbs+string(filepath.Separator)) {
-		return "", fmt.Errorf("unsafe archive path: %s", name)
-	}
-	return targetAbs, nil
+	return target, nil
 }
 
 func writeFileFromReader(path string, src io.Reader) error {

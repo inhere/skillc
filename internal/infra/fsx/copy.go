@@ -31,7 +31,11 @@ func CopyDir(src string, dst string) error {
 		if rel == "." {
 			return nil
 		}
-		target := filepath.Join(dst, rel)
+		// 归档/仓库里的文件名同样不可控，子路径统一走 SafeJoin 归一化
+		target, err := SafeJoin(dst, filepath.ToSlash(rel))
+		if err != nil {
+			return err
+		}
 		if d.IsDir() {
 			return os.MkdirAll(target, 0o755)
 		}

@@ -10,6 +10,7 @@ import (
 	"github.com/inhere/skillc/internal/domain/agent"
 	cfg "github.com/inhere/skillc/internal/domain/config"
 	lockpkg "github.com/inhere/skillc/internal/domain/lock"
+	"github.com/inhere/skillc/internal/infra/fsx"
 	"github.com/inhere/skillc/internal/infra/lockstore"
 )
 
@@ -160,7 +161,7 @@ func ResolveInstalledPath(config cfg.Config, workDir string, scopeKey string, sc
 	if err != nil {
 		return "", err
 	}
-	return filepath.Join(targetRoot, skillID), nil
+	return fsx.SafeJoin(targetRoot, skillID)
 }
 
 func (s *Service) runtimeConfig() cfg.Config {

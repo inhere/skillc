@@ -49,3 +49,65 @@ func TestExpandPath_RelativeToBaseDir(t *testing.T) {
 		t.Fatalf("got %q want %q", got, want)
 	}
 }
+
+// SafeJoin 是第三方内容（SKILL.md、registry 目录、归档条目）进入文件系统的唯一入口。
+func TestSafeJoin(t *testing.T) {
+	base := filepath.Join(t.TempDir(), "skills")
+
+	cases := []struct {
+		name    string
+		rel     string
+		wantRel string
+		wantErr bool
+	}{
+		{name: "segment", rel: "hello-skill", wantRel: "hello-skill"},
+		{name: "nested", rel: "nested/dir/file.md", wantRel: filepath.Join("nested", "dir", "file.md")},
+		{name: "backslash", rel: `nested\file.md`, wantRel: filepath.Join("nested", "file.md")},
+		{name: "leading slash stays local", rel: "/skill/file.md", wantRel: filepath.Join("skill", "file.md")},
+		{name: "dot", rel: ".", wantRel: ""},
+		{name: "parent escape", rel: "../outside", wantErr: true},
+		{name: "nested escape", rel: "a/../../outside", wantErr: true},
+		{name: "windows escape", rel: `..\outside`, wantErr: true},
+		{name: "windows volume", rel: `C:\Windows\system32`, wantErr: true},
+		{name: "empty", rel: "   ", wantErr: true},
+	}
+
+	for _, tt := range cases {
+		t.Run(tt.name, func(t *testing.T) {
+			got, err := SafeJoin(base, tt.rel)
+			if tt.wantErr {
+				if err == nil {
+					t.Fatalf("SafeJoin(%q) = %q, want an error", tt.rel, got)
+				}
+				return
+			}
+			if err != nil {
+				t.Fatalf("SafeJoin(%q) unexpected error: %v", tt.rel, err)
+			}
+			baseAbs, err := filepath.Abs(base)
+			if err != nil {
+				t.Fatal(err)
+			}
+			want := baseAbs
+			if tt.wantRel != "" {
+				want = filepath.Join(baseAbs, tt.wantRel)
+			}
+			if got != want {
+				t.Fatalf("SafeJoin(%q) = %q want %q", tt.rel, got, want)
+			}
+		})
+	}
+}
+
+func TestValidateRelPath(t *testing.T) {
+	for _, ok := range []string{"skill", "a/b.md", "a\\b.md", "/a/b.md", "./a"} {
+		if err := ValidateRelPath(ok); err != nil {
+			t.Fatalf("ValidateRelPath(%q) unexpected error: %v", ok, err)
+		}
+	}
+	for _, bad := range []string{"", "  ", "..", "../x", "a/../../b", `C:\x`, `..\x`} {
+		if err := ValidateRelPath(bad); err == nil {
+			t.Fatalf("ValidateRelPath(%q) = nil, want an error", bad)
+		}
+	}
+}

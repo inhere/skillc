@@ -19,6 +19,7 @@ import (
 	lockpkg "github.com/inhere/skillc/internal/domain/lock"
 	"github.com/inhere/skillc/internal/domain/skill"
 	sourcepkg "github.com/inhere/skillc/internal/domain/source"
+	"github.com/inhere/skillc/internal/infra/fsx"
 	"github.com/inhere/skillc/internal/infra/lockstore"
 	"github.com/inhere/skillc/internal/infra/repoindex"
 )
@@ -539,7 +540,7 @@ func resolveLatestInstalledPath(config cfg.Config, workDir string, scopeKey stri
 	if err != nil {
 		return "", err
 	}
-	return filepath.Join(targetRoot, item.ID), nil
+	return fsx.SafeJoin(targetRoot, item.ID)
 }
 
 func resolveInstalledPath(config cfg.Config, workDir string, scopeKey string, agentName string, scope agent.Scope, record lockpkg.Record) (string, error) {
@@ -551,7 +552,7 @@ func resolveInstalledPath(config cfg.Config, workDir string, scopeKey string, ag
 	if err != nil {
 		return "", err
 	}
-	return filepath.Join(targetRoot, record.SkillID), nil
+	return fsx.SafeJoin(targetRoot, record.SkillID)
 }
 
 // filterAgents 按 agent 过滤记录；名称/别名统一为正式名称，支持逗号分隔的多选。

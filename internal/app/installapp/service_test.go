@@ -223,7 +223,7 @@ func TestService_ReinstallAtPathUpdatesExistingLockRecord(t *testing.T) {
 	assert.NoErr(t, err)
 	targetRoot, err := agent.ResolveInstallPath(testConfig(baseDir), baseDir, "claude-code", agent.ScopeProject)
 	assert.NoErr(t, err)
-	targetPath := installTargetPath(testSkill(sourceDir, "hello-skill", "repo-a/marketplaces/hello-skill", "local-demo"), targetRoot)
+	targetPath := mustInstallTargetPath(t, testSkill(sourceDir, "hello-skill", "repo-a/marketplaces/hello-skill", "local-demo"), targetRoot)
 	assert.NoErr(t, service.store.Save(lockFile, lockpkg.File{
 		projectKey: {
 			{
@@ -449,9 +449,9 @@ func TestService_UninstallRemovesOnlyTargetAgentAndKeepsGroupedRecord(t *testing
 	runtimeSvc := service.WithRuntime(config, baseDir)
 	assert.NoErr(t, runtimeSvc.Uninstall("marketplaces/hello-skill", "claude-code", agent.ScopeProject))
 
-	_, err = os.Stat(installTargetPath(item, claudeRoot))
+	_, err = os.Stat(mustInstallTargetPath(t, item, claudeRoot))
 	assert.True(t, os.IsNotExist(err))
-	data, err := os.ReadFile(filepath.Join(installTargetPath(item, codexRoot), "hello.txt"))
+	data, err := os.ReadFile(filepath.Join(mustInstallTargetPath(t, item, codexRoot), "hello.txt"))
 	assert.NoErr(t, err)
 	assert.Eq(t, "hello", string(data))
 
@@ -486,9 +486,9 @@ func TestService_UninstallProjectScopeDoesNotTouchOtherProjectKeys(t *testing.T)
 	runtimeSvc := service.WithRuntime(config, projectADir)
 	assert.NoErr(t, runtimeSvc.Uninstall("marketplaces/hello-skill", "claude-code", agent.ScopeProject))
 
-	_, err = os.Stat(installTargetPath(item, projectARoot))
+	_, err = os.Stat(mustInstallTargetPath(t, item, projectARoot))
 	assert.True(t, os.IsNotExist(err))
-	data, err := os.ReadFile(filepath.Join(installTargetPath(item, projectBRoot), "hello.txt"))
+	data, err := os.ReadFile(filepath.Join(mustInstallTargetPath(t, item, projectBRoot), "hello.txt"))
 	assert.NoErr(t, err)
 	assert.Eq(t, "hello", string(data))
 
@@ -620,6 +620,13 @@ func createSkillSource(t *testing.T, baseDir string, sourceDir string, fileName 
 	assert.NoErr(t, os.MkdirAll(commandsDir, 0o755))
 	assert.NoErr(t, os.WriteFile(filepath.Join(commandsDir, fileName), []byte(content), 0o644))
 	return root
+}
+
+func mustInstallTargetPath(t *testing.T, item skill.Skill, targetRoot string) string {
+	t.Helper()
+	targetPath, err := installTargetPath(item, targetRoot)
+	assert.NoErr(t, err)
+	return targetPath
 }
 
 func mustLoadLockFile(t *testing.T, service *Service, lockFile string) lockpkg.File {
